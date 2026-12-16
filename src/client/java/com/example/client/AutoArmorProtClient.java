@@ -66,7 +66,7 @@ public class AutoArmorProtClient implements ClientModInitializer {
 
     // Formula de pontuacao
     private static final double TOUGHNESS_WEIGHT = 0.5;
-    private static final double PROTECTION_WEIGHT = 10.0;
+    private static final double PROTECTION_WEIGHT = 1.0;
 
     // Anti-kick: 3 ticks (150 ms) depois de cada troca
     private static final int COOLDOWN_TICKS = 3;
