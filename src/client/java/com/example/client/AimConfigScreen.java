@@ -20,9 +20,9 @@ public class AimConfigScreen extends Screen {
 
         // Auto Armor
         this.addRenderableWidget(Button.builder(
-                Component.literal("Auto Armor [H]: " + (AutoArmorProtClient.enabled ? "§aON" : "§cOFF")),
+                Component.literal("Auto Armor [H]: " + (AutoArmorProtClient.isEnabled() ? "§aON" : "§cOFF")),
                 b -> {
-                    AutoArmorProtClient.enabled = !AutoArmorProtClient.enabled;
+                    AutoArmorProtClient.toggleEnabled();
                     AimAssist.saveConfig();
                     this.rebuildWidgets();
                 }
