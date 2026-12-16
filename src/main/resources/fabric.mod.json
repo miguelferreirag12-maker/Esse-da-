@@ -2,8 +2,8 @@
 	"schemaVersion": 1,
 	"id": "autoarmorprot",
 	"version": "${version}",
-	"name": "Template Mod",
-	"description": "This is an example description! Tell everyone what your mod is about!",
+	"name": "Auto Armor Prot",
+	"description": "Auto armor swapping, aim assist and bow aim assist for Fabric.",
 	"authors": [
 		"Me!"
 	],

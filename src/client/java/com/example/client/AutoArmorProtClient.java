@@ -75,7 +75,7 @@ public class AutoArmorProtClient implements ClientModInitializer {
 
     private static KeyMapping toggleKey;
     private static ContainerClicker clicker;
-    private static boolean enabled = true;
+    public static boolean armorEnabled = true;
     private static int cooldown = 0;
     private static int swapsThisOpening = 0;
 
@@ -105,7 +105,7 @@ public class AutoArmorProtClient implements ClientModInitializer {
     private static void onEndClientTick(Minecraft client) {
         // Tecla H: liga/desliga o mod
         while (toggleKey.consumeClick()) {
-            enabled = !enabled;
+            armorEnabled = !armorEnabled;
             cooldown = 0;
             showStatus(client);
         }
@@ -119,7 +119,7 @@ public class AutoArmorProtClient implements ClientModInitializer {
 
         LocalPlayer player = client.player;
         MultiPlayerGameMode gameMode = client.gameMode;
-        if (!enabled || clicker == null || player == null || gameMode == null) {
+        if (!armorEnabled || clicker == null || player == null || gameMode == null) {
             return;
         }
         // Somente Sobrevivencia/Aventura
@@ -153,8 +153,8 @@ public class AutoArmorProtClient implements ClientModInitializer {
             return;
         }
         Component message = Component
-                .translatable(enabled ? "message.autoarmorprot.enabled" : "message.autoarmorprot.disabled")
-                .withStyle(enabled ? ChatFormatting.GREEN : ChatFormatting.RED);
+                .translatable(armorEnabled ? "message.autoarmorprot.enabled" : "message.autoarmorprot.disabled")
+                .withStyle(armorEnabled ? ChatFormatting.GREEN : ChatFormatting.RED);
         client.gui.setOverlayMessage(message, false);
     }
 
