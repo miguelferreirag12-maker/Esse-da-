@@ -19,7 +19,6 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
@@ -220,11 +219,11 @@ public class AutoArmorProtClient implements ClientModInitializer {
 
             int containerId = menu.containerId;
             if (equipped.isEmpty()) {
-                clickSlot(client, containerId, bestSlot, 0, ContainerInput.QUICK_MOVE);
+                clickSlot(client, containerId, bestSlot, 0, "QUICK_MOVE");
             } else {
-                clickSlot(client, containerId, bestSlot, 0, ContainerInput.PICKUP);
-                clickSlot(client, containerId, armorSlotId, 0, ContainerInput.PICKUP);
-                clickSlot(client, containerId, bestSlot, 0, ContainerInput.PICKUP);
+                clickSlot(client, containerId, bestSlot, 0, "PICKUP");
+                clickSlot(client, containerId, armorSlotId, 0, "PICKUP");
+                clickSlot(client, containerId, bestSlot, 0, "PICKUP");
             }
 
             swapCooldown = SWAP_COOLDOWN;
@@ -233,9 +232,42 @@ public class AutoArmorProtClient implements ClientModInitializer {
         }
     }
 
-    private static void clickSlot(Minecraft client, int containerId, int slot, int button, ContainerInput input) {
-        if (client.gameMode == null || client.player == null) return;
-        client.gameMode.clickSlot(containerId, slot, button, input, client.player);
+    private static boolean clickSlot(Minecraft client, int containerId, int slot, int button, String actionName) {
+        if (client.gameMode == null || client.player == null) return false;
+        try {
+            for (Method m : client.gameMode.getClass().getMethods()) {
+                Class<?>[] parameters = m.getParameterTypes();
+                if (parameters.length == 5
+                        && parameters[0] == int.class
+                        && parameters[1] == int.class
+                        && parameters[2] == int.class
+                        && parameters[3].isEnum()
+                        && Player.class.isAssignableFrom(parameters[4])) {
+                    Object action = null;
+                    for (Object enumValue : parameters[3].getEnumConstants()) {
+                        if (((Enum<?>) enumValue).name().equals(actionName)) {
+                            action = enumValue;
+                            break;
+                        }
+                    }
+                    if (action == null) {
+                        for (Object enumValue : parameters[3].getEnumConstants()) {
+                            if (((Enum<?>) enumValue).name().contains(actionName)) {
+                                action = enumValue;
+                                break;
+                            }
+                        }
+                    }
+                    if (action != null) {
+                        m.invoke(client.gameMode, containerId, slot, button, action, client.player);
+                        return true;
+                    }
+                }
+            }
+        } catch (Exception e) {
+            LOGGER.warn("Falha no clickSlot: {}", e.getMessage());
+        }
+        return false;
     }
 
     private static double computeScore(ItemStack stack, Minecraft client) {
