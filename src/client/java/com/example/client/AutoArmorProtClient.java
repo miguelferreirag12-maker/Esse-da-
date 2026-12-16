@@ -79,6 +79,19 @@ public class AutoArmorProtClient implements ClientModInitializer {
     private static int cooldown = 0;
     private static int swapsThisOpening = 0;
 
+    public static boolean isEnabled() {
+        return enabled;
+    }
+
+    public static void setEnabled(boolean value) {
+        enabled = value;
+        cooldown = 0;
+    }
+
+    public static void toggleEnabled() {
+        setEnabled(!enabled);
+    }
+
     @Override
     public void onInitializeClient() {
         AimAssist.init();
@@ -105,8 +118,7 @@ public class AutoArmorProtClient implements ClientModInitializer {
     private static void onEndClientTick(Minecraft client) {
         // Tecla H: liga/desliga o mod
         while (toggleKey.consumeClick()) {
-            enabled = !enabled;
-            cooldown = 0;
+            toggleEnabled();
             showStatus(client);
         }
 

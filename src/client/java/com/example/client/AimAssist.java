@@ -221,7 +221,7 @@ public class AimAssist {
             p.setProperty("preset", String.valueOf(preset));
             p.setProperty("speed", String.valueOf(speedLevel));
             p.setProperty("hud", String.valueOf(HudOverlay.visible));
-            p.setProperty("autoarmor", String.valueOf(AutoArmorProtClient.enabled));
+            p.setProperty("autoarmor", String.valueOf(AutoArmorProtClient.isEnabled()));
             Path path = configPath();
             Files.createDirectories(path.getParent());
             try (BufferedWriter w = Files.newBufferedWriter(path, StandardCharsets.UTF_8)) {
@@ -243,7 +243,7 @@ public class AimAssist {
             preset = Mth.clamp(Integer.parseInt(p.getProperty("preset", "1")), 0, 2);
             speedLevel = Mth.clamp(Integer.parseInt(p.getProperty("speed", "3")), 1, 5);
             HudOverlay.visible = Boolean.parseBoolean(p.getProperty("hud", "true"));
-            AutoArmorProtClient.enabled = Boolean.parseBoolean(p.getProperty("autoarmor", "true"));
+            AutoArmorProtClient.setEnabled(Boolean.parseBoolean(p.getProperty("autoarmor", "true")));
         } catch (Exception ignored) {}
     }
 }
