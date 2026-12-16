@@ -19,11 +19,12 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
-import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -219,11 +220,11 @@ public class AutoArmorProtClient implements ClientModInitializer {
 
             int containerId = menu.containerId;
             if (equipped.isEmpty()) {
-                clickSlot(client, containerId, bestSlot, 0, "QUICK_MOVE");
+                clickSlot(client, containerId, bestSlot, 0, ContainerInput.QUICK_MOVE);
             } else {
-                clickSlot(client, containerId, bestSlot, 0, "PICKUP");
-                clickSlot(client, containerId, armorSlotId, 0, "PICKUP");
-                clickSlot(client, containerId, bestSlot, 0, "PICKUP");
+                clickSlot(client, containerId, bestSlot, 0, ContainerInput.PICKUP);
+                clickSlot(client, containerId, armorSlotId, 0, ContainerInput.PICKUP);
+                clickSlot(client, containerId, bestSlot, 0, ContainerInput.PICKUP);
             }
 
             swapCooldown = SWAP_COOLDOWN;
@@ -232,40 +233,9 @@ public class AutoArmorProtClient implements ClientModInitializer {
         }
     }
 
-    private static boolean clickSlot(Minecraft client, int containerId, int slot, int button, String actionName) {
-        if (client.gameMode == null || client.player == null) return false;
-        try {
-            for (Method m : client.gameMode.getClass().getMethods()) {
-                Class<?>[] p = m.getParameterTypes();
-                if (p.length == 5
-                        && p[0] == int.class && p[1] == int.class && p[2] == int.class
-                        && p[3].isEnum()
-                        && Player.class.isAssignableFrom(p[4])) {
-                    Object match = null;
-                    for (Object c : p[3].getEnumConstants()) {
-                        if (((Enum<?>) c).name().equals(actionName)) {
-                            match = c;
-                            break;
-                        }
-                    }
-                    if (match == null) {
-                        for (Object c : p[3].getEnumConstants()) {
-                            if (((Enum<?>) c).name().contains(actionName)) {
-                                match = c;
-                                break;
-                            }
-                        }
-                    }
-                    if (match != null) {
-                        m.invoke(client.gameMode, containerId, slot, button, match, client.player);
-                        return true;
-                    }
-                }
-            }
-        } catch (Exception e) {
-            LOGGER.warn("Falha no clickSlot: {}", e.getMessage());
-        }
-        return false;
+    private static void clickSlot(Minecraft client, int containerId, int slot, int button, ContainerInput input) {
+        if (client.gameMode == null || client.player == null) return;
+        client.gameMode.clickSlot(containerId, slot, button, input, client.player);
     }
 
     private static double computeScore(ItemStack stack, Minecraft client) {
@@ -275,8 +245,11 @@ public class AutoArmorProtClient implements ClientModInitializer {
         if (attr != null) {
             for (ItemAttributeModifiers.Entry entry : attr.modifiers()) {
                 double amount = entry.modifier().amount();
-                if (entry.attribute().value() == Attributes.ARMOR.value()) armor += amount;
-                else if (entry.attribute().value() == Attributes.ARMOR_TOUGHNESS.value()) toughness += amount;
+                if (entry.attribute().value() == Attributes.ARMOR.value()) {
+                    armor += amount;
+                } else if (entry.attribute().value() == Attributes.ARMOR_TOUGHNESS.value()) {
+                    toughness += amount;
+                }
             }
         }
 
@@ -287,14 +260,16 @@ public class AutoArmorProtClient implements ClientModInitializer {
                     .get(Enchantments.PROTECTION);
             if (holderOpt.isPresent()) {
                 ItemEnchantments ench = stack.get(DataComponents.ENCHANTMENTS);
-                if (ench != null) protection = ench.getLevel(holderOpt.get());
+                if (ench != null) {
+                    protection = ench.getLevel(holderOpt.get());
+                }
             }
         }
 
         return armor + (toughness * 0.5) + (protection * 1.0);
     }
 
-    // ================= AIM ASSIST =================
+    // ================= AIM ASSIST (PvP) =================
 
     private static void tickAim(Minecraft client) {
         Player player = client.player;
@@ -349,11 +324,10 @@ public class AutoArmorProtClient implements ClientModInitializer {
         if (player == null || client.level == null) return;
 
         int useTicks = 72000 - player.getUseItemRemainingTicks();
-        float f = useTicks / 20.0f;
-        f = (f * f + f * 2.0f) / 3.0f;
-        if (f > 1.0f) f = 1.0f;
-        float v0 = f * 3.0f;
-        if (v0 < 0.5f) return;
+
+        // Só calcula e mira na potência máxima (20 ticks)
+        if (useTicks < 20) return;
+        float v0 = 3.0f;
 
         double range = getBowRange();
         AABB box = player.getBoundingBox().inflate(range);
@@ -396,7 +370,7 @@ public class AutoArmorProtClient implements ClientModInitializer {
             double horiz = Math.sqrt(dx * dx + dz * dz);
             if (horiz < 0.5) return;
 
-            Sol sol = solveBow(horiz, dy, v0);
+            Sol sol = solveBowDiscrete(horiz, dy, v0);
             if (!sol.valid) return;
 
             finalYaw = (float) Math.toDegrees(Math.atan2(dz, dx)) - 90f;
@@ -421,6 +395,7 @@ public class AutoArmorProtClient implements ClientModInitializer {
         player.setYRot(player.getYRot() + Mth.clamp(dyaw * smooth, -maxStep, maxStep));
         player.setXRot(Mth.clamp(player.getXRot() + Mth.clamp(dpitch * smooth, -maxStep, maxStep), -90f, 90f));
 
+        // Auto-Shoot na potência máxima quando a mira já está no alvo
         if (bowAutoShoot && useTicks >= 20) {
             float errYaw = Math.abs(Mth.wrapDegrees(finalYaw - player.getYRot()));
             float errPitch = Math.abs(finalPitch - player.getXRot());
@@ -438,7 +413,7 @@ public class AutoArmorProtClient implements ClientModInitializer {
                     String n = m.getName().toLowerCase();
                     if (n.contains("release") || n.contains("stopuse") || n.contains("releaseuse")) {
                         m.invoke(client.gameMode, player);
-                        break;
+                        return;
                     }
                 }
             }
@@ -451,33 +426,27 @@ public class AutoArmorProtClient implements ClientModInitializer {
 
     private record Sol(boolean valid, float pitch, double ticks) {}
 
-    private static Sol solveBow(double horiz, double dy, float v0) {
-        double bestErr = Double.MAX_VALUE;
-        float bestPitch = Float.NaN;
-        double bestTicks = 0;
+    /**
+     * Física discreta do Minecraft: arrasto 0.99 e gravidade 0.05 por tick.
+     * Retorna o MENOR tempo de voo possível (trajetória mais horizontal).
+     */
+    private static Sol solveBowDiscrete(double horiz, double dy, float v0) {
+        if (horiz < 0.1) horiz = 0.1;
 
-        // Varre ângulos baixos (-45° a +45°) -> trajetória mais horizontal / rápida
-        for (double deg = -45.0; deg <= 45.0; deg += 0.1) {
-            double rad = Math.toRadians(deg);
-            double cos = Math.cos(rad);
-            if (cos <= 0.01) continue;
+        for (int t = 1; t <= 120; t++) {
+            double S = (1.0 - Math.pow(0.99, t)) / 0.01;
+            double vx0 = horiz / S;
+            if (vx0 > v0) continue;
 
-            double S = horiz / (v0 * cos);
-            if (S >= 99.5) continue;
+            double vy0 = (dy + 5.0 * (t - S)) / S;
+            double vReqSq = vx0 * vx0 + vy0 * vy0;
 
-            double t = Math.log(1.0 - 0.01 * S) / Math.log(0.99);
-            double yPred = horiz * Math.tan(rad) - 5.0 * (t - S);
-            double err = Math.abs(yPred - dy);
-
-            if (err < bestErr) {
-                bestErr = err;
-                bestPitch = (float) (-deg);
-                bestTicks = t;
+            if (vReqSq <= v0 * v0) {
+                float pitchDeg = (float) (-Math.toDegrees(Math.atan2(vy0, vx0)));
+                return new Sol(true, pitchDeg, t);
             }
         }
-
-        if (Double.isNaN(bestPitch)) return new Sol(false, 0, 0);
-        return new Sol(true, bestPitch, bestTicks);
+        return new Sol(false, 0, 0);
     }
 
     // ================= CLICK GUI (K) =================
@@ -589,8 +558,8 @@ public class AutoArmorProtClient implements ClientModInitializer {
 
     public static float getBowRange() { return switch (bowPreset) { case 0 -> 45.0f; case 2 -> 110.0f; default -> 75.0f; }; }
     public static float getBowMaxFov() { return switch (bowPreset) { case 0 -> 8.0f; case 2 -> 35.0f; default -> 18.0f; }; }
-    public static float getBowBaseSmooth() { return switch (bowPreset) { case 0 -> 0.25f; case 2 -> 0.55f; default -> 0.40f; }; }
-    public static float getBowBaseMaxStep() { return switch (bowPreset) { case 0 -> 10.0f; case 2 -> 28.0f; default -> 18.0f; }; }
+    public static float getBowBaseSmooth() { return switch (bowPreset) { case 0 -> 0.35f; case 2 -> 0.80f; default -> 0.55f; }; }
+    public static float getBowBaseMaxStep() { return switch (bowPreset) { case 0 -> 15.0f; case 2 -> 45.0f; default -> 30.0f; }; }
     public static float getBowSpeedMultiplier() { return 0.5f + 0.25f * (bowSpeed - 1); }
     public static String getBowSpeedText() { return String.format("%.2fx", getBowSpeedMultiplier()); }
 
@@ -603,7 +572,7 @@ public class AutoArmorProtClient implements ClientModInitializer {
     public static void saveConfig() {
         try {
             Properties p = new Properties();
-            p.setProperty("armor", String.valueOf(armorEnabled));
+            p.setProperty("armor_enabled_v2", String.valueOf(armorEnabled));
             p.setProperty("aim", String.valueOf(aimEnabled));
             p.setProperty("bow", String.valueOf(bowEnabled));
             p.setProperty("autoshoot", String.valueOf(bowAutoShoot));
@@ -630,7 +599,7 @@ public class AutoArmorProtClient implements ClientModInitializer {
                 p.load(r);
             }
 
-            armorEnabled = Boolean.parseBoolean(p.getProperty("armor", "true"));
+            armorEnabled = Boolean.parseBoolean(p.getProperty("armor_enabled_v2", "true"));
             aimEnabled = Boolean.parseBoolean(p.getProperty("aim", "false"));
             bowEnabled = Boolean.parseBoolean(p.getProperty("bow", "false"));
             bowAutoShoot = Boolean.parseBoolean(p.getProperty("autoshoot", "false"));
