@@ -4,10 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -15,13 +12,13 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
@@ -31,9 +28,12 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -43,6 +43,7 @@ import java.util.Properties;
 public class AutoArmorProtClient implements ClientModInitializer {
 
     public static final String MOD_ID = "autoarmorprot";
+    private static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
     // ---------- Auto Armor ----------
     public static boolean armorEnabled = true;
@@ -56,16 +57,13 @@ public class AutoArmorProtClient implements ClientModInitializer {
     public static boolean aimEnabled = false;
     public static int aimPreset = 1; // 0=POUCO, 1=MEDIO, 2=MUITO
     public static final String[] PRESET_NAMES = { "POUCO", "MEDIO", "MUITO" };
-    public static int aimSpeed = 3; // 1..5
+    public static int aimSpeed = 3; // 1..5 -> 0.50x a 1.50x
 
     // ---------- Bow Aimbot ----------
     public static boolean bowEnabled = false;
     public static boolean bowAutoShoot = false;
-    public static int bowPreset = 1;
-    public static int bowSpeed = 3; // 1..5
-
-    // ---------- HUD ----------
-    public static boolean hudVisible = true;
+    public static int bowPreset = 1; // 0=POUCO, 1=MEDIO, 2=MUITO
+    public static int bowSpeed = 3; // 1..5 -> 0.50x a 1.50x
 
     private static KeyMapping keyArmor, keyAim, keyBow, keyAutoShoot;
     private static KeyMapping keyAimPreset, keyAimSpeed, keyBowPreset, keyBowSpeed;
@@ -96,12 +94,6 @@ public class AutoArmorProtClient implements ClientModInitializer {
                 "key." + MOD_ID + ".bowspeed", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_I, cat));
         keyMenu = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key." + MOD_ID + ".menu", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_K, cat));
-
-        HudElementRegistry.attachElementBefore(
-                VanillaHudElements.CHAT,
-                Identifier.fromNamespaceAndPath(MOD_ID, "hud"),
-                AutoArmorProtClient::renderHud
-        );
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.player == null || client.level == null) return;
@@ -160,7 +152,7 @@ public class AutoArmorProtClient implements ClientModInitializer {
                 }
             }
 
-            // Auto Armor (roda mesmo com o inventário aberto)
+            // Auto Armor roda mesmo com o inventário aberto
             if (swapCooldown > 0) {
                 swapCooldown--;
             } else if (armorEnabled) {
@@ -227,11 +219,11 @@ public class AutoArmorProtClient implements ClientModInitializer {
 
             int containerId = menu.containerId;
             if (equipped.isEmpty()) {
-                clickSlot(client, containerId, bestSlot, 0, ContainerInput.QUICK_MOVE);
+                clickSlot(client, containerId, bestSlot, 0, "QUICK_MOVE");
             } else {
-                clickSlot(client, containerId, bestSlot, 0, ContainerInput.PICKUP);
-                clickSlot(client, containerId, armorSlotId, 0, ContainerInput.PICKUP);
-                clickSlot(client, containerId, bestSlot, 0, ContainerInput.PICKUP);
+                clickSlot(client, containerId, bestSlot, 0, "PICKUP");
+                clickSlot(client, containerId, armorSlotId, 0, "PICKUP");
+                clickSlot(client, containerId, bestSlot, 0, "PICKUP");
             }
 
             swapCooldown = SWAP_COOLDOWN;
@@ -240,9 +232,40 @@ public class AutoArmorProtClient implements ClientModInitializer {
         }
     }
 
-    private static void clickSlot(Minecraft client, int containerId, int slot, int button, ContainerInput input) {
-        if (client.gameMode == null || client.player == null) return;
-        client.gameMode.clickSlot(containerId, slot, button, input, client.player);
+    private static boolean clickSlot(Minecraft client, int containerId, int slot, int button, String actionName) {
+        if (client.gameMode == null || client.player == null) return false;
+        try {
+            for (Method m : client.gameMode.getClass().getMethods()) {
+                Class<?>[] p = m.getParameterTypes();
+                if (p.length == 5
+                        && p[0] == int.class && p[1] == int.class && p[2] == int.class
+                        && p[3].isEnum()
+                        && Player.class.isAssignableFrom(p[4])) {
+                    Object match = null;
+                    for (Object c : p[3].getEnumConstants()) {
+                        if (((Enum<?>) c).name().equals(actionName)) {
+                            match = c;
+                            break;
+                        }
+                    }
+                    if (match == null) {
+                        for (Object c : p[3].getEnumConstants()) {
+                            if (((Enum<?>) c).name().contains(actionName)) {
+                                match = c;
+                                break;
+                            }
+                        }
+                    }
+                    if (match != null) {
+                        m.invoke(client.gameMode, containerId, slot, button, match, client.player);
+                        return true;
+                    }
+                }
+            }
+        } catch (Exception e) {
+            LOGGER.warn("Falha no clickSlot: {}", e.getMessage());
+        }
+        return false;
     }
 
     private static double computeScore(ItemStack stack, Minecraft client) {
@@ -252,14 +275,16 @@ public class AutoArmorProtClient implements ClientModInitializer {
         if (attr != null) {
             for (ItemAttributeModifiers.Entry entry : attr.modifiers()) {
                 double amount = entry.modifier().amount();
-                if (entry.attribute().is(Attributes.ARMOR)) armor += amount;
-                else if (entry.attribute().is(Attributes.ARMOR_TOUGHNESS)) toughness += amount;
+                if (entry.attribute().value() == Attributes.ARMOR.value()) armor += amount;
+                else if (entry.attribute().value() == Attributes.ARMOR_TOUGHNESS.value()) toughness += amount;
             }
         }
 
         int protection = 0;
         if (client.level != null) {
-            var holderOpt = client.level.registryAccess().get(Enchantments.PROTECTION);
+            var holderOpt = client.level.registryAccess()
+                    .lookupOrThrow(Registries.ENCHANTMENT)
+                    .get(Enchantments.PROTECTION);
             if (holderOpt.isPresent()) {
                 ItemEnchantments ench = stack.get(DataComponents.ENCHANTMENTS);
                 if (ench != null) protection = ench.getLevel(holderOpt.get());
@@ -355,7 +380,6 @@ public class AutoArmorProtClient implements ClientModInitializer {
         }
         if (best == null) return;
 
-        // Lead (previsão de movimento) em 2 iterações
         Vec3 vel = best.getDeltaMovement();
         Vec3 base = best.getBoundingBox().getCenter();
         double px = base.x, py = base.y, pz = base.z;
@@ -397,69 +421,223 @@ public class AutoArmorProtClient implements ClientModInitializer {
         player.setYRot(player.getYRot() + Mth.clamp(dyaw * smooth, -maxStep, maxStep));
         player.setXRot(Mth.clamp(player.getXRot() + Mth.clamp(dpitch * smooth, -maxStep, maxStep), -90f, 90f));
 
-        // Auto-Shoot na força máxima (20 ticks) e alvo já na mira
         if (bowAutoShoot && useTicks >= 20) {
             float errYaw = Math.abs(Mth.wrapDegrees(finalYaw - player.getYRot()));
             float errPitch = Math.abs(finalPitch - player.getXRot());
             if (errYaw <= 4.0f && errPitch <= 4.0f) {
-                client.gameMode.releaseUsingItem(player);
+                releaseBow(client, player);
             }
         }
+    }
+
+    private static void releaseBow(Minecraft client, Player player) {
+        if (client.gameMode == null || player == null) return;
+        try {
+            for (Method m : client.gameMode.getClass().getMethods()) {
+                if (m.getParameterCount() == 1 && m.getParameterTypes()[0] == Player.class) {
+                    String n = m.getName().toLowerCase();
+                    if (n.contains("release") || n.contains("stopuse") || n.contains("releaseuse")) {
+                        m.invoke(client.gameMode, player);
+                        break;
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        try {
+            Method rel = Player.class.getMethod("releaseUsingItem");
+            rel.invoke(player);
+        } catch (Exception ignored) {}
     }
 
     private record Sol(boolean valid, float pitch, double ticks) {}
 
     private static Sol solveBow(double horiz, double dy, float v0) {
-        double val = 1.0 - (horiz * 0.01) / v0;
-        if (val <= 0.0001) return new Sol(false, 0, 0);
+        double bestErr = Double.MAX_VALUE;
+        float bestPitch = Float.NaN;
+        double bestTicks = 0;
 
-        double tMin = Math.log(val) / Math.log(0.99);
-        double sMin = horiz / v0;
-        double gMin = 5.0 * (tMin - sMin);
-        boolean up = dy >= -gMin;
+        // Varre ângulos baixos (-45° a +45°) -> trajetória mais horizontal / rápida
+        for (double deg = -45.0; deg <= 45.0; deg += 0.1) {
+            double rad = Math.toRadians(deg);
+            double cos = Math.cos(rad);
+            if (cos <= 0.01) continue;
 
-        double lo = tMin;
-        double hi = Math.min(200.0, tMin + 150.0);
+            double S = horiz / (v0 * cos);
+            if (S >= 99.5) continue;
 
-        double yHi = evalY(hi, horiz, v0, up);
-        for (int k = 0; k < 6 && !((up && yHi >= dy) || (!up && yHi <= dy)); k++) {
-            hi += 50.0;
-            yHi = evalY(hi, horiz, v0, up);
-        }
-        if (Double.isNaN(yHi)) return new Sol(false, 0, 0);
+            double t = Math.log(1.0 - 0.01 * S) / Math.log(0.99);
+            double yPred = horiz * Math.tan(rad) - 5.0 * (t - S);
+            double err = Math.abs(yPred - dy);
 
-        for (int i = 0; i < 28; i++) {
-            double mid = (lo + hi) * 0.5;
-            double yMid = evalY(mid, horiz, v0, up);
-            if (up) {
-                if (yMid >= dy) hi = mid; else lo = mid;
-            } else {
-                if (yMid <= dy) hi = mid; else lo = mid;
+            if (err < bestErr) {
+                bestErr = err;
+                bestPitch = (float) (-deg);
+                bestTicks = t;
             }
         }
 
-        double t = hi;
-        double S = (1.0 - Math.pow(0.99, t)) / 0.01;
-        double vS = v0 * S;
-        double cos = Math.min(1.0, horiz / vS);
-        double sinAbs = Math.sqrt(Math.max(0.0, 1.0 - cos * cos));
-        double sin = up ? sinAbs : -sinAbs;
-
-        return new Sol(true, (float) (-Math.toDegrees(Math.atan2(sin, cos))), t);
+        if (Double.isNaN(bestPitch)) return new Sol(false, 0, 0);
+        return new Sol(true, bestPitch, bestTicks);
     }
 
-    private static double evalY(double t, double horiz, float v0, boolean up) {
-        double S = (1.0 - Math.pow(0.99, t)) / 0.01;
-        double vS = v0 * S;
-        if (vS < horiz) return up ? -1e9 : 1e9;
-        double cos = Math.min(1.0, horiz / vS);
-        double sinAbs = Math.sqrt(Math.max(0.0, 1.0 - cos * cos));
-        double sin = up ? sinAbs : -sinAbs;
-        return vS * sin - 5.0 * (t - S);
+    // ================= CLICK GUI (K) =================
+
+    public static class ConfigScreen extends Screen {
+        public ConfigScreen() {
+            super(Component.literal("AutoArmor + Aim Client"));
+        }
+
+        @Override
+        protected void init() {
+            int bw = 145, bh = 18;
+            int cx = this.width / 2;
+            int leftX = cx - bw - 6;
+            int rightX = cx + 6;
+            int y0 = this.height / 2 - 70;
+            int gap = 22;
+
+            // Coluna Esquerda - AIM / ARMOR
+            addRenderableWidget(Button.builder(
+                    Component.literal("AimAssist [J]: " + (aimEnabled ? "§aON" : "§cOFF")),
+                    b -> { aimEnabled = !aimEnabled; saveConfig(); rebuildWidgets(); }
+            ).bounds(leftX, y0, bw, bh).build());
+
+            addRenderableWidget(Button.builder(
+                    Component.literal("Forca Aim [L]: §e" + PRESET_NAMES[aimPreset]),
+                    b -> { aimPreset = (aimPreset + 1) % 3; saveConfig(); rebuildWidgets(); }
+            ).bounds(leftX, y0 + gap, bw, bh).build());
+
+            addRenderableWidget(Button.builder(
+                    Component.literal("Veloc Aim [O]: §b" + getAimSpeedText()),
+                    b -> { aimSpeed = (aimSpeed % 5) + 1; saveConfig(); rebuildWidgets(); }
+            ).bounds(leftX, y0 + gap * 2, bw, bh).build());
+
+            addRenderableWidget(Button.builder(
+                    Component.literal("AutoArmor [H]: " + (armorEnabled ? "§aON" : "§cOFF")),
+                    b -> { armorEnabled = !armorEnabled; saveConfig(); rebuildWidgets(); }
+            ).bounds(leftX, y0 + gap * 3, bw, bh).build());
+
+            // Coluna Direita - BOW
+            addRenderableWidget(Button.builder(
+                    Component.literal("BowAimbot [B]: " + (bowEnabled ? "§aON" : "§cOFF")),
+                    b -> { bowEnabled = !bowEnabled; saveConfig(); rebuildWidgets(); }
+            ).bounds(rightX, y0, bw, bh).build());
+
+            addRenderableWidget(Button.builder(
+                    Component.literal("AutoShoot [R]: " + (bowAutoShoot ? "§aON" : "§cOFF")),
+                    b -> { bowAutoShoot = !bowAutoShoot; saveConfig(); rebuildWidgets(); }
+            ).bounds(rightX, y0 + gap, bw, bh).build());
+
+            addRenderableWidget(Button.builder(
+                    Component.literal("Forca Bow [U]: §e" + PRESET_NAMES[bowPreset]),
+                    b -> { bowPreset = (bowPreset + 1) % 3; saveConfig(); rebuildWidgets(); }
+            ).bounds(rightX, y0 + gap * 2, bw, bh).build());
+
+            addRenderableWidget(Button.builder(
+                    Component.literal("Veloc Bow [I]: §b" + getBowSpeedText()),
+                    b -> { bowSpeed = (bowSpeed % 5) + 1; saveConfig(); rebuildWidgets(); }
+            ).bounds(rightX, y0 + gap * 3, bw, bh).build());
+
+            addRenderableWidget(Button.builder(
+                    Component.literal("§cFechar [ESC]"),
+                    b -> onClose()
+            ).bounds(rightX, y0 + gap * 4, bw, bh).build());
+        }
+
+        @Override
+        public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+            graphics.fill(0, 0, this.width, this.height, 0x99000000);
+
+            int pw = 330, ph = 200;
+            int px = this.width / 2 - pw / 2;
+            int py = this.height / 2 - ph / 2;
+
+            graphics.fill(px, py, px + pw, py + ph, 0xEE0F141A);
+            graphics.fill(px, py, px + pw, py + 24, 0xEE1B2636);
+            graphics.fill(px, py + ph - 20, px + pw, py + ph, 0xEE1B2636);
+
+            String title = "AUTO ARMOR + AIM CLIENT";
+            graphics.text(this.font, title, this.width / 2 - this.font.width(title) / 2, py + 8, 0xFF55FFFF);
+            graphics.text(this.font, "§7Aim / PvP", px + 14, py + 32, 0xFFFFFFFF);
+            graphics.text(this.font, "§7Arco / Bow", px + 174, py + 32, 0xFFFFFFFF);
+            String footer = "§7[K] Abrir/Fechar  |  Configuracoes salvas automaticamente";
+            graphics.text(this.font, footer, this.width / 2 - this.font.width(footer) / 2, py + ph - 14, 0xFFAAAAAA);
+
+            super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+        }
+
+        @Override
+        public boolean isPauseScreen() {
+            return false;
+        }
+
+        @Override
+        public void onClose() {
+            saveConfig();
+            super.onClose();
+        }
     }
 
-    // ================= HUD =================
+    // ================= PRESETS / UTILS =================
 
-    private static void renderHud(GuiGraphicsExtractor g, DeltaTracker tick) {
-        if (!hudVisible) return;
-        Mi
+    public static float getAimRange() { return switch (aimPreset) { case 0 -> 5.0f; case 2 -> 8.0f; default -> 6.5f; }; }
+    public static float getAimMaxFov() { return switch (aimPreset) { case 0 -> 8.0f; case 2 -> 25.0f; default -> 15.0f; }; }
+    public static float getAimBaseSmooth() { return switch (aimPreset) { case 0 -> 0.25f; case 2 -> 0.60f; default -> 0.40f; }; }
+    public static float getAimBaseMaxStep() { return switch (aimPreset) { case 0 -> 2.5f; case 2 -> 8.0f; default -> 4.5f; }; }
+    public static float getAimSpeedMultiplier() { return 0.5f + 0.25f * (aimSpeed - 1); }
+    public static String getAimSpeedText() { return String.format("%.2fx", getAimSpeedMultiplier()); }
+
+    public static float getBowRange() { return switch (bowPreset) { case 0 -> 45.0f; case 2 -> 110.0f; default -> 75.0f; }; }
+    public static float getBowMaxFov() { return switch (bowPreset) { case 0 -> 8.0f; case 2 -> 35.0f; default -> 18.0f; }; }
+    public static float getBowBaseSmooth() { return switch (bowPreset) { case 0 -> 0.25f; case 2 -> 0.55f; default -> 0.40f; }; }
+    public static float getBowBaseMaxStep() { return switch (bowPreset) { case 0 -> 10.0f; case 2 -> 28.0f; default -> 18.0f; }; }
+    public static float getBowSpeedMultiplier() { return 0.5f + 0.25f * (bowSpeed - 1); }
+    public static String getBowSpeedText() { return String.format("%.2fx", getBowSpeedMultiplier()); }
+
+    // ================= CONFIG =================
+
+    private static Path configPath() {
+        return FabricLoader.getInstance().getConfigDir().resolve("autoarmorprot.properties");
+    }
+
+    public static void saveConfig() {
+        try {
+            Properties p = new Properties();
+            p.setProperty("armor", String.valueOf(armorEnabled));
+            p.setProperty("aim", String.valueOf(aimEnabled));
+            p.setProperty("bow", String.valueOf(bowEnabled));
+            p.setProperty("autoshoot", String.valueOf(bowAutoShoot));
+            p.setProperty("aimPreset", String.valueOf(aimPreset));
+            p.setProperty("aimSpeed", String.valueOf(aimSpeed));
+            p.setProperty("bowPreset", String.valueOf(bowPreset));
+            p.setProperty("bowSpeed", String.valueOf(bowSpeed));
+
+            Path path = configPath();
+            Files.createDirectories(path.getParent());
+            try (BufferedWriter w = Files.newBufferedWriter(path, StandardCharsets.UTF_8)) {
+                p.store(w, "AutoArmorProt");
+            }
+        } catch (Exception ignored) {}
+    }
+
+    public static void loadConfig() {
+        try {
+            Path path = configPath();
+            if (!Files.exists(path)) return;
+
+            Properties p = new Properties();
+            try (BufferedReader r = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
+                p.load(r);
+            }
+
+            armorEnabled = Boolean.parseBoolean(p.getProperty("armor", "true"));
+            aimEnabled = Boolean.parseBoolean(p.getProperty("aim", "false"));
+            bowEnabled = Boolean.parseBoolean(p.getProperty("bow", "false"));
+            bowAutoShoot = Boolean.parseBoolean(p.getProperty("autoshoot", "false"));
+            aimPreset = Mth.clamp(Integer.parseInt(p.getProperty("aimPreset", "1")), 0, 2);
+            aimSpeed = Mth.clamp(Integer.parseInt(p.getProperty("aimSpeed", "3")), 1, 5);
+            bowPreset = Mth.clamp(Integer.parseInt(p.getProperty("bowPreset", "1")), 0, 2);
+            bowSpeed = Mth.clamp(Integer.parseInt(p.getProperty("bowSpeed", "3")), 1, 5);
+        } catch (Exception ignored) {}
+    }
+}
