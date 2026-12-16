@@ -143,7 +143,7 @@ public class AutoArmorProtClient implements ClientModInitializer {
         } catch (ReflectiveOperationException | RuntimeException e) {
             LOGGER.error("[{}] Erro ao trocar armadura; mod desativado ate religar com a tecla H.",
                     MOD_ID, e);
-            enabled = false;
+            armorEnabled = false;
         }
     }
 
