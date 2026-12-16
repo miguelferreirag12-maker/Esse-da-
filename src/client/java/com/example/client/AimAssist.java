@@ -35,46 +35,46 @@ public class AimAssist {
                 InputConstants.Type.KEYSYM,
                 GLFW.GLFW_KEY_J,
                 category
-        ));
+        )));
 
         presetKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.autoarmorprot.preset",
                 InputConstants.Type.KEYSYM,
                 GLFW.GLFW_KEY_L,
                 category
-        ));
+        )));
 
         speedKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.autoarmorprot.speed",
                 InputConstants.Type.KEYSYM,
                 GLFW.GLFW_KEY_O,
                 category
-        ));
+        )));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.player == null || client.level == null) return;
 
             while (aimKey.consumeClick()) {
                 enabled = !enabled;
-                client.player.displayClientMessage(
+                client.gui.setOverlayMessage(
                         Component.literal(enabled ? "§aAimAssist: ON" : "§cAimAssist: OFF"),
-                        true
+                        false
                 );
             }
 
             while (presetKey.consumeClick()) {
                 preset = (preset + 1) % 3;
-                client.player.displayClientMessage(
+                client.gui.setOverlayMessage(
                         Component.literal("§eForca: " + PRESET_NAMES[preset]),
-                        true
+                        false
                 );
             }
 
             while (speedKey.consumeClick()) {
                 speedLevel = (speedLevel % 5) + 1;
-                client.player.displayClientMessage(
+                client.gui.setOverlayMessage(
                         Component.literal("§bVelocidade: " + getSpeedText()),
-                        true
+                        false
                 );
             }
 
