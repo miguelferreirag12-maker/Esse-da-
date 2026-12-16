@@ -35,21 +35,21 @@ public class AimAssist {
                 InputConstants.Type.KEYSYM,
                 GLFW.GLFW_KEY_J,
                 category
-        )));
+        ));
 
         presetKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.autoarmorprot.preset",
                 InputConstants.Type.KEYSYM,
                 GLFW.GLFW_KEY_L,
                 category
-        )));
+        ));
 
         speedKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.autoarmorprot.speed",
                 InputConstants.Type.KEYSYM,
                 GLFW.GLFW_KEY_O,
                 category
-        )));
+        ));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.player == null || client.level == null) return;
