@@ -478,3 +478,4 @@ public class AutoArmorProtClient implements ClientModInitializer {
     public static float getBaseMaxStep() { return switch (preset) { case 0 -> 2.5f; case 2 -> 8.0f; default -> 4.5f; }; }
     public static float getSpeedMultiplier() { return 0.5f + 0.25f * (speedLevel - 1); }
     public static String getSpeedText() { return String.format("%.2fx", getSpeedMultiplier()); }
+}
