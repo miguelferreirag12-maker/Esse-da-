@@ -79,6 +79,18 @@ public class AutoArmorProtClient implements ClientModInitializer {
     private static int cooldown = 0;
     private static int swapsThisOpening = 0;
 
+    public static boolean isEnabled() {
+        return enabled;
+    }
+
+    public static void setEnabled(boolean value) {
+        enabled = value;
+    }
+
+    public static void toggleEnabled() {
+        enabled = !enabled;
+    }
+
     @Override
     public void onInitializeClient() {
         AimAssist.init();

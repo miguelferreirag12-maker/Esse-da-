@@ -29,7 +29,7 @@ public class HudOverlay {
         graphics.fill(x, y, x + w, y + h, 0x80000000);
 
         int ty = y + 4;
-        graphics.text(mc.font, "AutoArmor [H]: " + (AutoArmorProtClient.enabled ? "§aON" : "§cOFF"), x + 4, ty, 0xFFFFFFFF);
+        graphics.text(mc.font, "AutoArmor [H]: " + (AutoArmorProtClient.isEnabled() ? "§aON" : "§cOFF"), x + 4, ty, 0xFFFFFFFF);
         ty += 12;
         graphics.text(mc.font, "AimAssist [J]: " + (AimAssist.enabled ? "§aON" : "§cOFF"), x + 4, ty, 0xFFFFFFFF);
         ty += 12;
