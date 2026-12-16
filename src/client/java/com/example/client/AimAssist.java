@@ -473,4 +473,8 @@ public class AutoArmorProtClient implements ClientModInitializer {
     // ================= PRESETS =================
 
     public static float getRange() { return switch (preset) { case 0 -> 5.0f; case 2 -> 8.0f; default -> 6.5f; }; }
-    public static float getMaxFov() { return switch (preset) { case 0
+    public static float getMaxFov() { return switch (preset) { case 0 -> 8.0f; case 2 -> 25.0f; default -> 15.0f; }; }
+    public static float getBaseSmooth() { return switch (preset) { case 0 -> 0.25f; case 2 -> 0.60f; default -> 0.40f; }; }
+    public static float getBaseMaxStep() { return switch (preset) { case 0 -> 2.5f; case 2 -> 8.0f; default -> 4.5f; }; }
+    public static float getSpeedMultiplier() { return 0.5f + 0.25f * (speedLevel - 1); }
+    public static String getSpeedText() { return String.format("%.2fx", getSpeedMultiplier()); }
